@@ -53,6 +53,7 @@ float g_ShakeSpeedRefMax = 30.0f;
 bool g_ShakeStopWhenStill = false;
 
 bool g_HidePlayer = true;
+int g_HideGameHud = 1;
 bool g_StreamAroundCamera = true;
 bool g_RememberCamPosition = false;
 float g_WorldTimeScale = 1.0f;
@@ -65,6 +66,8 @@ double g_IgnoreKeysUntil = 0;
 
 // Time scale 0 for a time-scale freeze or an IGCS session. A Full Pause uses
 // time scale 0 too for the frames before it takes hold.
+constexpr uint64_t kSetHudEnabled = 0xE51744387071BD00ull;
+
 float WorldTimeScaleEffective() {
   if (render::active()) return render::timeScale(); // a render owns the clock
   return (g_FreezeWorld || g_IgcsFreeze) ? 0.0f : g_WorldTimeScale;
@@ -834,7 +837,28 @@ void UpdateWorld() {
       s_Hidden = false;
     }
   }
+
+  // The game's HUD. GTA V's DISPLAY_HUD / DISPLAY_RADAR are gone from this
+  // build; 0xE51744387071BD00 (BOOL enabled) is the HUD switch VISE's menu uses
+  // for its Hide Game HUD. Re-asserted now and then while hidden (the game's
+  // own scripts may turn it back on), restored once when no longer wanted.
+  static bool s_HudHidden = false;
+  static int s_HudTick = 0;
+  bool cameraUp = (g_FreeCamActive || g_CameraMode == 1) && !s_Suspended;
+  bool hideHud = render::active() || g_HideGameHud == 2 || (g_HideGameHud == 1 && cameraUp);
+  if (hideHud) {
+    if (!s_HudHidden || ++s_HudTick >= 30) {
+      vh::invoke<void>(kSetHudEnabled, FALSE);
+      s_HudTick = 0;
+    }
+    s_HudHidden = true;
+  } else if (s_HudHidden) {
+    vh::invoke<void>(kSetHudEnabled, TRUE);
+    s_HudHidden = false;
+  }
 }
+
+void RestoreGameHud() { vh::invoke<void>(kSetHudEnabled, TRUE); }
 
 void DrawCameraHud() {
   if (!g_ShowCamHud || !g_FreeCamActive || g_MenuOpen) return;

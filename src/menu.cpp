@@ -769,6 +769,9 @@ void PageSequences(Page &p) {
 void PageWorld(Page &p) {
   p.title = "World";
   p.toggle("Hide Player", &g_HidePlayer, "Hide your character while a camera is active.");
+  static const char *hudModes[] = {"Off", "While Camera Up", "Always"};
+  p.list("Hide Game HUD", &g_HideGameHud, hudModes, 3,
+         "Hide the game's HUD (minimap, prompts, notifications). Renders always hide it.");
   p.toggle("Stream Around Camera", &g_StreamAroundCamera, "Load the world (LODs, textures) around the camera instead of the player.");
   p.toggle("Freeze World", &g_FreezeWorld,
            "Freeze the world (method below). F toggles it while a camera is up (SimpleCamera.ini FreezeKey).");

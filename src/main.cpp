@@ -35,6 +35,7 @@ static void ScriptMain() {
   // camera up and the player hidden/frozen: give the game its camera back.
   if (FreeCam_WasActiveLastRun()) {
     FreeCam_ForceRelease();
+    RestoreGameHud();
     game::log("recovered the camera after an unload while flying");
   }
 

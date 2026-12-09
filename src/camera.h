@@ -38,6 +38,7 @@ void RandomizeShakePattern();
 
 // ---- World ----
 extern bool g_HidePlayer;
+extern int g_HideGameHud; // 0 never, 1 while a camera is up, 2 always (renders always hide it)
 extern bool g_StreamAroundCamera;
 extern bool g_RememberCamPosition;
 extern float g_WorldTimeScale; // slow motion 0.05..1
@@ -78,7 +79,8 @@ void SnapCameraToPlayer();
 void LevelCameraHorizon();
 void FreeCam_SetPose(float x, float y, float z, float pitch, float yaw, float roll, float fov);
 void MovePlayerToCamera();
-void UpdateWorld();     // time, slow motion, hide player (every frame)
+void UpdateWorld();
+void RestoreGameHud(); // HUD back on (startup: a reload may have left it hidden)     // time, slow motion, hide player (every frame)
 void DrawCameraHud();   // small status line while flying
 void FreeCam_ForceRelease(); // plugin unload: give the game its camera back
 bool FreeCam_WasActiveLastRun();

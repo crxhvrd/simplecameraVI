@@ -43,6 +43,7 @@ const Entry kEntries[] = {
     {"Shake", "PosWeight", F, &g_ShakePosWeight},
     {"Shake", "StopWhenStill", B, &g_ShakeStopWhenStill},
     {"World", "HidePlayer", B, &g_HidePlayer},
+    {"World", "HideGameHud", I, &g_HideGameHud},
     {"World", "StreamAroundCamera", B, &g_StreamAroundCamera},
     {"World", "ShowInfoOverlay", B, &g_ShowInfoOverlay},
     {"World", "IgcsSessionWorld", I, &g_IgcsSessionWorld},
