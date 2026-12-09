@@ -1,0 +1,14 @@
+# Build outputs
+build/
+*.asi
+*.lib
+*.exp
+*.obj
+*.pdb
+*.log
+
+# Local only
+backup/
+external/vicehook-src/
+.vs/
+external/vicehook/NOTICE.md
