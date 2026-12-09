@@ -1,7 +1,8 @@
 @echo off
-rem Simple Camera (ViceHook) - build SimpleCamera.asi (a ViceHook plugin) with MSVC.
-rem   build.bat            build into build\SimpleCamera.asi
-rem   build.bat deploy     build, then copy into the Larp mods folder
+rem Simple Camera - build SimpleCamera.asi with MSVC, for ViceHook or VISE.
+rem   build.bat            ViceHook plugin: build\SimpleCamera.asi (goes in ViceHook's mods folder)
+rem   build.bat deploy     the same, then copy into %%LARP_MODS%%
+rem   build.bat vise       VISE plugin: build\vise\SimpleCamera.asi (goes in VISE's plugins folder)
 setlocal EnableExtensions
 cd /d "%~dp0"
 
@@ -25,6 +26,7 @@ call "%VCVARS%" >nul
 :have_cl
 
 if not exist build mkdir build
+if /i "%~1"=="vise" goto build_vise
 if not exist build\ViceHook.lib (
   lib /nologo /def:"%SDK%\ViceHook.def" /machine:x64 /out:build\ViceHook.lib >nul || exit /b 1
 )
@@ -39,4 +41,14 @@ if /i "%~1"=="deploy" (
   copy /y build\SimpleCamera.asi "%LARP_MODS%\SimpleCamera.asi" >nul || exit /b 1
   echo Deployed to %LARP_MODS%\SimpleCamera.asi
 )
+exit /b 0
+
+:build_vise
+rem Same sources; src\vise provides the ViceHook functions on VISE's C ABI.
+if not exist build\vise mkdir build\vise
+cl /nologo /std:c++17 /O2 /EHsc /MT /LD /utf-8 /W3 /D_CRT_SECURE_NO_WARNINGS /DNOMINMAX /DSC_HOST_VISE ^
+   /I"%SDK%\inc" /I"%~dp0external\vise\include" /Isrc /Isrc\vise /Fobuild\vise\ src\*.cpp src\vise\*.cpp ^
+   /link user32.lib gdi32.lib psapi.lib ole32.lib /IMPLIB:build\vise\SimpleCamera.lib /OUT:build\vise\SimpleCamera.asi
+if errorlevel 1 exit /b 1
+echo Built build\vise\SimpleCamera.asi
 exit /b 0

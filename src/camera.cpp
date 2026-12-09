@@ -774,7 +774,9 @@ void UpdateWorld() {
       game::log("freeze: full pause ended%s", byKey ? " (key)" : "");
     }
   } else {
-    bool wantPause = g_FreezeWorld && g_FreezeMethod == 1;
+    // Only when the game was found: the unpause is a write into it, and nothing
+    // runs our script while the game is paused to undo it any other way.
+    bool wantPause = g_FreezeWorld && g_FreezeMethod == 1 && probe::canUnpause();
     if (wantPause) {
       // Close the menu and draw nothing for a couple of frames first, so no
       // stale overlay is left on the frozen picture.

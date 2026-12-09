@@ -97,7 +97,7 @@ bool passKey(int vk, DWORD flags) {
 
 DWORD WINAPI PadHook(DWORD slot, PadRead *st) {
   DWORD r = g_larpXInput(slot, st);
-  if (!g_padHookCalled.exchange(true)) game::log("input: larp reads the pad through the patched XInputGetState");
+  if (!g_padHookCalled.exchange(true)) game::log("input: the runner reads the pad through the patched XInputGetState");
   if (r == ERROR_SUCCESS && st && blocking(kBlockPad)) {
     WORD keep = st->pad.buttons & (0x0010 | 0x0020); // Start, Back
     bool any = st->pad.buttons != keep || st->pad.leftTrigger || st->pad.rightTrigger;
@@ -138,11 +138,11 @@ void hookLarpPad() {
       g_larpXInput = reinterpret_cast<XInputGetStateRaw>(slots->u1.Function);
       slots->u1.Function = reinterpret_cast<ULONG_PTR>(&PadHook);
       VirtualProtect(&slots->u1.Function, sizeof(slots->u1.Function), old, &old);
-      game::log("input: larp's XInputGetState import patched (pad blocking)");
+      game::log("input: the runner's XInputGetState import patched (pad blocking)");
       return;
     }
   }
-  game::log("input: larp.exe has no XInputGetState import; the pad can't be kept from the game");
+  game::log("input: the runner has no XInputGetState import; the pad can't be kept from the game");
 }
 
 // ReShade's reshade_open_overlay event: bool (effect_runtime*, bool open, input_source).

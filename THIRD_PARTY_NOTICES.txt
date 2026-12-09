@@ -14,6 +14,13 @@ external/vicehook/inc/natives.h
   wrappers for ViceHook. The licence covers only the rights its contributors
   hold in the database.
 
+src/vise/overlay.cpp
+  Adapted from ViceHook's src/overlay.cpp (MIT, see external/vicehook/LICENSE).
+
+external/vise/include/vise.h
+  The VISE (VI Script Extender) C ABI header, from https://github.com/letilav0/VISE
+  (sdk/include/vise.h, commit c1b158d). MIT licensed, see external/vise/LICENSE.
+
 src/weather_types.inc
   The weather type list is taken from Kerosene (https://github.com/ACDevkit/Kerosene,
   src/weather_types.inc) under the MIT License below.

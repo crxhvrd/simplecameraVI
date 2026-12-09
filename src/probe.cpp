@@ -85,6 +85,8 @@ bool requestUnpause() {
   return b && WriteByte(b + kPauseOn, 0) && WriteByte(b + kPauseOff, 1);
 }
 
+bool canUnpause() { return g_base.load() != 0; }
+
 bool gamePausedNow() {
   uintptr_t b = g_base.load();
   uint8_t v[2] = {0, 0};

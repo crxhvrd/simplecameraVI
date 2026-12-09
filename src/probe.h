@@ -19,6 +19,7 @@ void clearPauseWatchdog();
 // Ask the game to unpause (writes the timer's unpause request, what
 // SET_GAME_PAUSED(FALSE) writes first). Safe from any thread.
 bool requestUnpause();
+bool canUnpause(); // the game was found: a Full Pause can be released
 // The game's own "paused" bytes (game paused / pause-request mask); false when unknown.
 bool gamePausedNow();
 } // namespace probe

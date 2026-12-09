@@ -13,10 +13,15 @@
 #include <cstdlib>
 
 #define SIMPLECAMERA_VERSION "0.1.0"
+#ifdef SC_HOST_VISE
+#define SC_HOST_NAME "VISE"
+#else
+#define SC_HOST_NAME "ViceHook"
+#endif
 
 static void ScriptMain() {
   srand(GetTickCount());
-  game::log("Simple Camera (ViceHook) %s on ViceHook %06X, game %u", SIMPLECAMERA_VERSION, getHookVersion(), getGameVersion());
+  game::log("Simple Camera %s on %s %06X, game %u", SIMPLECAMERA_VERSION, SC_HOST_NAME, getHookVersion(), getGameVersion());
   input::init();
   probe::init();
   settings::captureDefaults();

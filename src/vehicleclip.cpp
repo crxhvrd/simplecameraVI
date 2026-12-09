@@ -38,7 +38,7 @@ struct Clip {
   Entity actor;            // the car the clip drives (real recorded car or ghost)
   bool actorIsGhost = false;
   double ghostRetryAt = 0; // spawn attempt throttle
-  int collision = -1;      // what we last set: -1 untouched, 0 none at all, 1 on
+  int collision = -1;      // what we last set: -1 untouched, 0 none at all, 1 on, 2 off (plain)
   bool touched = false;    // we've driven it (needs a release)
   bool loggedGhost = false;
 };
@@ -141,9 +141,9 @@ void ReleaseClip(Clip &c) {
   if (c.touched && game::exists(c.actor)) {
     if (c.collision == 0) {
       ENTITY::SET_ENTITY_COMPLETELY_DISABLE_COLLISION(c.actor, TRUE, TRUE);
-      ENTITY::SET_ENTITY_COLLISION(c.actor, TRUE, TRUE, FALSE);
       ENTITY::SET_ENTITY_HAS_GRAVITY(c.actor, TRUE);
     }
+    if (c.collision == 0 || c.collision == 2) ENTITY::SET_ENTITY_COLLISION(c.actor, TRUE, TRUE, FALSE);
     VEHICLE::SET_VEHICLE_HANDBRAKE(c.actor, FALSE);
     ENTITY::SET_ENTITY_VELOCITY(c.actor, vec(0, 0, 0));
     VEHICLE::SET_VEHICLE_LIGHTS(c.actor, 0);
@@ -176,20 +176,28 @@ bool EnsureActor(Clip &c) {
   return true;
 }
 
-// Collision on, or none at all: SET_ENTITY_COLLISION alone still left the car
-// hitting traffic, peds and props, so "off" also takes
-// SET_ENTITY_COMPLETELY_DISABLE_COLLISION and gravity (the car is placed on
-// its path every frame; nothing is meant to touch it).
-void SetCollision(Clip &c, bool on) {
-  int want = on ? 1 : 0;
+// What the car may touch: kOn, kOff (SET_ENTITY_COLLISION off; parked and
+// scrub frames) or kNone. kNone ("Exact, no collision") also takes
+// SET_ENTITY_COMPLETELY_DISABLE_COLLISION and gravity, since collision off
+// alone still let traffic, peds and props hit the car. That native corrupts
+// physics (and can crash near roofs) when toggled back and forth, so it is set
+// once and only undone when the clip is released or its mode changes.
+enum { kNone = 0, kOn = 1, kOff = 2 };
+void SetCollision(Clip &c, int want) {
   if (c.collision == want) return;
-  ENTITY::SET_ENTITY_COMPLETELY_DISABLE_COLLISION(c.actor, on ? TRUE : FALSE, TRUE);
-  ENTITY::SET_ENTITY_COLLISION(c.actor, on ? TRUE : FALSE, TRUE, FALSE);
-  ENTITY::SET_ENTITY_HAS_GRAVITY(c.actor, on ? TRUE : FALSE);
+  if (c.collision == kNone) { // leaving "no collision": once
+    ENTITY::SET_ENTITY_COMPLETELY_DISABLE_COLLISION(c.actor, TRUE, TRUE);
+    ENTITY::SET_ENTITY_HAS_GRAVITY(c.actor, TRUE);
+  }
+  if (want == kNone) {
+    ENTITY::SET_ENTITY_COMPLETELY_DISABLE_COLLISION(c.actor, FALSE, TRUE);
+    ENTITY::SET_ENTITY_HAS_GRAVITY(c.actor, FALSE);
+  }
+  ENTITY::SET_ENTITY_COLLISION(c.actor, want == kOn ? TRUE : FALSE, TRUE, FALSE);
   c.collision = want;
-  if (!on && !c.loggedGhost) {
+  if (want == kNone && !c.loggedGhost) {
     c.loggedGhost = true;
-    game::log("vehicle clip: collision off (game reports disabled: %s)",
+    game::log("vehicle clip: no collision (game reports disabled: %s)",
               ENTITY::GET_ENTITY_COLLISION_DISABLED(c.actor) ? "yes" : "no");
   }
 }
@@ -230,7 +238,7 @@ void ApplyClip(Clip &c, float t, bool playing) {
     // suspension works. Aim a frame ahead (the push lands on the next physics
     // step), pull firmly onto the path, and set only the heading: pitch and
     // roll stay the suspension's, so the body isn't snapped every frame.
-    SetCollision(c, true);
+    SetCollision(c, kOn);
     float ahead = std::min(len, local + MISC::GET_FRAME_TIME() * speed); // the next physics step
     Sample sa = At(c.samples, ahead);
     Vector3 cur = game::coords(veh);
@@ -251,7 +259,7 @@ void ApplyClip(Clip &c, float t, bool playing) {
     // Exact (and every parked / scrub frame): placed on the path every frame,
     // with the path's velocity so motion carries between script ticks.
     // Mode 2 keeps collision (it shoves what it drives through); 1 has none.
-    SetCollision(c, c.st.mode == 2 && moving);
+    SetCollision(c, c.st.mode == 1 ? kNone : (c.st.mode == 2 && moving ? kOn : kOff));
     ENTITY::SET_ENTITY_COORDS_NO_OFFSET(veh, target, FALSE, FALSE, FALSE, 0.0f);
     ENTITY::SET_ENTITY_ROTATION(veh, rot, 2, FALSE);
     ENTITY::SET_ENTITY_VELOCITY(veh, vel);
