@@ -26,6 +26,7 @@ void shutdown(); // DllMain detach: leave ReShade
 enum : unsigned { kBlockKeys = 1, kBlockMouse = 2, kBlockPad = 4 };
 void blockGame(unsigned what);
 bool reshadeOverlayOpen();
+void setReShadeOverlayOpen(bool open); // reshade_link.cpp
 // Once per frame, before anything reads input.
 void beginFrame();
 

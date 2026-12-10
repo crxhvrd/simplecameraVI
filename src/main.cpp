@@ -12,7 +12,7 @@
 #include "render.h"
 #include <cstdlib>
 
-#define SIMPLECAMERA_VERSION "0.1.0"
+#define SIMPLECAMERA_VERSION "0.2.0"
 #ifdef SC_HOST_VISE
 #define SC_HOST_NAME "VISE"
 #else

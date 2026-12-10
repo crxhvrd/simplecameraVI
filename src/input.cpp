@@ -1,5 +1,6 @@
 // Simple Camera (ViceHook) - input (see input.h).
 #include "input.h"
+#include "reshade_link.h"
 #include "game.h"
 #include "probe.h"
 #include <psapi.h>
@@ -60,10 +61,6 @@ std::atomic<bool> g_padHookCalled{false}, g_padHookBlocked{false};
 
 // ---- ReShade overlay (an add-on event) ----
 std::atomic<bool> g_overlayOpen{false};
-HMODULE g_reshade = nullptr;
-HMODULE g_self = nullptr;
-bool g_reshadeLinked = false;
-unsigned long long g_reshadeLook = 0;
 
 bool foreground() {
   HWND fg = GetForegroundWindow();
@@ -145,43 +142,7 @@ void hookLarpPad() {
   game::log("input: the runner has no XInputGetState import; the pad can't be kept from the game");
 }
 
-// ReShade's reshade_open_overlay event: bool (effect_runtime*, bool open, input_source).
-constexpr uint32_t kReShadeOpenOverlay = 86;
-bool __cdecl OnReShadeOverlay(void *, bool open, int) {
-  g_overlayOpen = open;
-  return false;
-}
-
-// Register with ReShade (bin\dxgi.dll in larp) as an add-on, only to hear when
-// its overlay opens: then every key and click goes to ReShade, and mouse motion
-// stops turning the camera.
-void linkReShade() {
-  if (g_reshadeLinked || GetTickCount64() < g_reshadeLook) return;
-  g_reshadeLook = GetTickCount64() + 2000;
-  HMODULE mods[512];
-  DWORD bytes = 0;
-  if (!EnumProcessModules(GetCurrentProcess(), mods, sizeof(mods), &bytes)) return;
-  for (DWORD i = 0; i < bytes / sizeof(HMODULE) && i < 512; ++i) {
-    if (!GetProcAddress(mods[i], "ReShadeRegisterAddon") || !GetProcAddress(mods[i], "ReShadeRegisterEvent")) continue;
-    auto reg = reinterpret_cast<bool (*)(void *, uint32_t)>(GetProcAddress(mods[i], "ReShadeRegisterAddon"));
-    auto ev = reinterpret_cast<void (*)(uint32_t, void *)>(GetProcAddress(mods[i], "ReShadeRegisterEvent"));
-    if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                            reinterpret_cast<LPCSTR>(&OnReShadeOverlay), &g_self))
-      return;
-    // API version 16: what the IGCS Connector registers with on this ReShade.
-    if (!reg(g_self, 16)) {
-      game::log("input: ReShade refused the add-on registration; its overlay is not seen");
-      g_reshadeLook = ~0ull;
-      return;
-    }
-    ev(kReShadeOpenOverlay, reinterpret_cast<void *>(&OnReShadeOverlay));
-    g_reshade = mods[i];
-    g_reshadeLinked = true;
-    game::log("input: linked to ReShade (overlay open/close seen)");
-    return;
-  }
-}
-
+// ReShade's overlay state comes from reshade_link.cpp (registered there with the official add-on headers).
 unsigned buttonBit(WPARAM wp, const MSLLHOOKSTRUCT *m, bool &down) {
   down = wp == WM_LBUTTONDOWN || wp == WM_RBUTTONDOWN || wp == WM_MBUTTONDOWN || wp == WM_XBUTTONDOWN;
   switch (wp) {
@@ -380,7 +341,6 @@ void onKeyboard(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL, BOOL isUp) {
 
 void beginFrame() {
   ensureThread(); // heartbeat; restarts the hook thread after a long pause
-  linkReShade();
   // Hand last frame's block requests to the hooks (renewed every frame).
   g_blockFlags = g_blockNext;
   g_blockAt = GetTickCount64();
@@ -447,18 +407,10 @@ bool gameInFront() { return foreground(); }
 
 bool mouseHookAlive() { return g_alive.load(); }
 bool reshadeOverlayOpen() { return g_overlayOpen.load(); }
+void setReShadeOverlayOpen(bool open) { g_overlayOpen = open; }
 void blockGame(unsigned what) { g_blockNext |= what; }
 
-void shutdown() {
-  // Under the loader lock (DllMain): only ReShade's own bookkeeping.
-  if (g_reshadeLinked && g_reshade) {
-    if (auto unev = reinterpret_cast<void (*)(uint32_t, void *)>(GetProcAddress(g_reshade, "ReShadeUnregisterEvent")))
-      unev(kReShadeOpenOverlay, reinterpret_cast<void *>(&OnReShadeOverlay));
-    if (auto unreg = reinterpret_cast<void (*)(void *)>(GetProcAddress(g_reshade, "ReShadeUnregisterAddon")))
-      unreg(g_self);
-  }
-  g_reshadeLinked = false;
-}
+void shutdown() { rs::shutdown(); }
 
 void setFullPause(bool active, int key1, int key2) {
   g_pauseKey1 = key1;

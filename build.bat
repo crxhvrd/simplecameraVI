@@ -32,7 +32,7 @@ if not exist build\ViceHook.lib (
 )
 
 cl /nologo /std:c++17 /O2 /EHsc /MT /LD /utf-8 /W3 /D_CRT_SECURE_NO_WARNINGS /DNOMINMAX ^
-   /I"%SDK%\inc" /Isrc /Fobuild\ src\*.cpp ^
+   /I"%SDK%\inc" /Iexternal\reshade /Iexternal\imgui /Isrc /Fobuild\ src\*.cpp ^
    /link /LIBPATH:build ViceHook.lib user32.lib psapi.lib /IMPLIB:build\SimpleCamera.lib /OUT:build\SimpleCamera.asi
 if errorlevel 1 exit /b 1
 echo Built build\SimpleCamera.asi
@@ -47,7 +47,7 @@ exit /b 0
 rem Same sources; src\vise provides the ViceHook functions on VISE's C ABI.
 if not exist build\vise mkdir build\vise
 cl /nologo /std:c++17 /O2 /EHsc /MT /LD /utf-8 /W3 /D_CRT_SECURE_NO_WARNINGS /DNOMINMAX /DSC_HOST_VISE ^
-   /I"%SDK%\inc" /I"%~dp0external\vise\include" /Isrc /Isrc\vise /Fobuild\vise\ src\*.cpp src\vise\*.cpp ^
+   /I"%SDK%\inc" /I"%~dp0external\vise\include" /Iexternal\reshade /Iexternal\imgui /Isrc /Isrc\vise /Fobuild\vise\ src\*.cpp src\vise\*.cpp ^
    /link user32.lib gdi32.lib psapi.lib ole32.lib /IMPLIB:build\vise\SimpleCamera.lib /OUT:build\vise\SimpleCamera.asi
 if errorlevel 1 exit /b 1
 echo Built build\vise\SimpleCamera.asi
