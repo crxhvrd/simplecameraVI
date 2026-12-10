@@ -25,4 +25,9 @@ void publish(std::vector<Prim> &&prims);
 void clear();
 // Text width in window-height units per unit of size (measured with ReShade's font; 0.52 until known).
 float textWidthPerSize(const char *s);
+
+// The game's interface plane (HUD, menus, subtitles) left out of the picture while set (ReShade only).
+void setHideUi(bool hide);
+bool hidingUi();
+void logPlaneStats(); // script thread: a line every 10 s while hiding
 } // namespace rs

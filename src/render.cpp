@@ -1,4 +1,5 @@
 // Simple Camera (ViceHook) - Render to Images (see render.h).
+#include "camdrive.h"
 #include "render.h"
 #include "camera.h"
 #include "draw.h"
@@ -195,6 +196,7 @@ void run() {
             speed, samples, ext, folder);
 
   g_active = true;
+  camdrive::suspend(true); // exact poses for the captures
   s->playbackSpeed = 1.0f; // speed is folded into stepT
   s->loop = false;
   Sequence_SetCurrentTime(rs);
@@ -202,7 +204,7 @@ void run() {
   MISC::SET_TIME_SCALE(g_scale); // before the first tick: it sets the NEXT frame's dt
   Sequence_Play();
 
-  int done = 0;
+  int done = 0, rewinds = 0;
   bool cancelled = false, failed = false;
   auto step = [&](float scale, bool capturing) {
     game::beginTick();
@@ -239,13 +241,30 @@ void run() {
 
     for (int k = 0; k < g_FlushFrames && !cancelled; ++k) step(workScale(), true);
 
+    // The camera's clock is pinned to the output frames (12-10 fix: with motion blur the samples took more sequence
+    // time than one frame - our tick only comes every ~1.6 game frames and the engine won't go below ~1% time -
+    // so every frame started late and a 10 s sequence was used up by frame ~150 of 300). Each frame starts at its
+    // own mark, sample j is held inside [mark + j/n, mark + (j+1)/n) of one frame interval; the world keeps running
+    // slowly underneath.
+    auto holdAt = [&](float t) {
+      if (Sequence_CurrentTime() > t + 1e-5f) {
+        Sequence_SetCurrentTime(t);
+        ++rewinds;
+      }
+    };
+    holdAt(target);
+
     char path[MAX_PATH];
     snprintf(path, sizeof(path), "%s\\frame_%06d.%s", folder, f, ext);
     for (int j = 0; j < samples && !failed && !cancelled; ++j) {
+      const float slotStart = target + stepT * float(j) / float(samples);
+      const float slotEnd = target + stepT * float(j + 1) / float(samples);
+      holdAt(slotStart);
       requestSample(path, samples, j);
       int guard = 0;
       while (!lastDone() && guard < 300 && !cancelled) {
         step(workScale(), true);
+        holdAt(slotEnd); // never past this sample's slot while the add-on grabs it
         ++guard;
       }
       if (guard >= 300) failed = true;
@@ -267,6 +286,7 @@ void run() {
   s->playbackSpeed = savedSpeed;
   s->loop = savedLoop;
   g_active = false;
+  camdrive::suspend(false);
   MISC::SET_TIME_SCALE(1.0f); // UpdateWorld re-asserts slow motion if the user has it
   g_FreezeWorld = prevFreeze;
   g_SequenceShowMarkers = prevMarkers;
@@ -283,7 +303,7 @@ void run() {
     game::log("render: cancelled at %d / %d", done, total);
   } else {
     menu::setStatus("Render done: %d frames in SimpleCamera_Captures\\%s", total, strrchr(folder, '\\') + 1);
-    game::log("render: done, %d frames", total);
+    game::log("render: done, %d frames (%d playhead holds)", total, rewinds);
   }
 }
 

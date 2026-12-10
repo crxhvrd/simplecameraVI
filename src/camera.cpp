@@ -1,6 +1,9 @@
 // Simple Camera (ViceHook) - free camera. Ported from Simple Camera (GTA V) camera.cpp:
 // same flight model (Euler / quaternion, drone physics, procedural shake,
 // follow + rigid follow, IGCS offsets); the game's natives and input underneath.
+#include "autodrive.h"
+#include "camdrive.h"
+#include "reshade_link.h"
 #include "camera.h"
 #include "igcs_bridge.h"
 #include "input.h"
@@ -252,20 +255,26 @@ static void ComputeShakeOffsets(float dt, float &dx, float &dy, float &dz, float
 // ============================================================
 //  Engine pushes
 // ============================================================
+// Every pose also goes to camdrive, which keeps the camera moving on the game frames between script ticks.
 static void PushCoord(float x, float y, float z) {
   if (s_Cam >= 0) CAM::SET_CAM_COORD(s_Cam, vec(x, y, z), FALSE);
+  camdrive::pushCoord(x, y, z);
 }
 static void PushRot(float pitch, float roll, float yaw) {
   if (s_Cam >= 0) CAM::SET_CAM_ROT(s_Cam, game::rotToGame(pitch, roll, yaw), 2, FALSE);
+  camdrive::pushRot(pitch, roll, yaw);
 }
 static void PushFov(float fov) {
   if (s_Cam >= 0) CAM::SET_CAM_FOV(s_Cam, fov);
+  camdrive::pushFov(fov);
 }
 static void Attach(const Entity &e, float ox, float oy, float oz) {
   if (s_Cam >= 0) CAM::ATTACH_CAM_TO_ENTITY(s_Cam, e, vec(ox, oy, oz), TRUE);
+  camdrive::setAttached(true);
 }
 static void Detach() {
   if (s_Cam >= 0) CAM::DETACH_CAM(s_Cam);
+  camdrive::setAttached(false);
 }
 
 // Keep the world streaming around the shot, not the player (who stays home).
@@ -346,6 +355,8 @@ void InitFreeCamera() {
   s_AcroMatrix = EulerToQuat(s_Pitch, s_Yaw, g_CamRoll);
 
   s_Cam = CAM::CREATE_CAMERA(game::kScriptedCamera, FALSE);
+  camdrive::setAttached(false);
+  camdrive::setCamera(s_Cam);
   if (s_Cam < 0) {
     game::log("freecam: CREATE_CAMERA failed (%d)", s_Cam);
     showNotification("Simple Camera: the game refused a script camera");
@@ -392,6 +403,7 @@ void DestroyFreeCamera() {
     if (s_IsAttached) Detach();
     CAM::RENDER_SCRIPT_CAMS(FALSE, FALSE, 0, TRUE, FALSE, 0);
     CAM::SET_CAM_ACTIVE(s_Cam, FALSE);
+    camdrive::setCamera(-1); // before the camera goes
     CAM::DESTROY_CAM(s_Cam, FALSE);
   }
   s_Cam = -1;
@@ -408,6 +420,7 @@ void DestroyFreeCamera() {
 void FreeCam_ForceRelease() {
   CAM::RENDER_SCRIPT_CAMS(FALSE, FALSE, 0, TRUE, FALSE, 0);
   STREAMING::CLEAR_FOCUS();
+  camdrive::setCamera(-1);
   if (s_Cam >= 0) CAM::DESTROY_CAM(s_Cam, FALSE);
   s_Cam = -1;
   Entity p = game::playerPed();
@@ -454,7 +467,11 @@ static void HoldPlayer() {
   if (!g_EnablePlayerMovement) {
     blockGameInput(VH_BLOCK_KEYBOARD | VH_BLOCK_PAD_NAV);
     input::blockGame(input::kBlockKeys | input::kBlockMouse | input::kBlockPad);
-    if (game::exists(s_FrozenPed)) {
+    if (autodrive::driving()) {
+      // Auto Drive has the car: the driver must not be frozen (input stays blocked)
+      if (s_PedHeld && game::exists(s_FrozenPed)) ENTITY::FREEZE_ENTITY_POSITION(s_FrozenPed, FALSE);
+      s_PedHeld = false;
+    } else if (game::exists(s_FrozenPed)) {
       ENTITY::FREEZE_ENTITY_POSITION(s_FrozenPed, TRUE);
       s_PedHeld = true;
     }
@@ -846,6 +863,10 @@ void UpdateWorld() {
   static int s_HudTick = 0;
   bool cameraUp = (g_FreeCamActive || g_CameraMode == 1) && !s_Suspended;
   bool hideHud = render::active() || g_HideGameHud == 2 || (g_HideGameHud == 1 && cameraUp);
+  // The native does nothing on this build (tested 12-10); what works is leaving out the game's interface plane
+  // when larp composites it (needs ReShade: reshade_link.cpp). The native call stays for other hosts/builds.
+  rs::setHideUi(hideHud);
+  rs::logPlaneStats();
   if (hideHud) {
     if (!s_HudHidden || ++s_HudTick >= 30) {
       vh::invoke<void>(kSetHudEnabled, FALSE);
@@ -858,7 +879,10 @@ void UpdateWorld() {
   }
 }
 
-void RestoreGameHud() { vh::invoke<void>(kSetHudEnabled, TRUE); }
+void RestoreGameHud() {
+  rs::setHideUi(false);
+  vh::invoke<void>(kSetHudEnabled, TRUE);
+}
 
 void DrawCameraHud() {
   if (!g_ShowCamHud || !g_FreeCamActive || g_MenuOpen) return;

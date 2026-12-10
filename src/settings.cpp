@@ -1,4 +1,6 @@
 // Simple Camera (ViceHook) - settings in SimpleCamera.ini next to the .asi.
+#include "autodrive.h"
+#include "camdrive.h"
 #include "camera.h"
 #include "menu.h"
 #include "sequence.h"
@@ -24,6 +26,9 @@ const Entry kEntries[] = {
     {"Camera", "LockHeight", B, &g_LockHeight},
     {"Camera", "RememberPosition", B, &g_RememberCamPosition},
     {"Camera", "ShowHud", B, &g_ShowCamHud},
+    {"Camera", "SmoothDrive", B, &camdrive::g_Enabled},
+    {"AutoDrive", "Destination", I, &autodrive::g_Mode},
+    {"AutoDrive", "Speed", F, &autodrive::g_Speed},
     {"Drone", "Enabled", B, &g_DroneMode},
     {"Drone", "Drag", F, &g_DroneDrag},
     {"Drone", "Acceleration", F, &g_DroneAcceleration},

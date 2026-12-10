@@ -1,5 +1,7 @@
 // Simple Camera (ViceHook) - free camera + camera sequences, a ViceHook plugin.
 // Ported from Simple Camera (GTA V). Entry point and main script loop.
+#include "autodrive.h"
+#include "camdrive.h"
 #include "camera.h"
 #include "draw.h"
 #include "igcs_bridge.h"
@@ -72,6 +74,7 @@ static void ScriptMain() {
 
     UpdateWorld();
     world::tick();
+    if (!VehicleClip_IsRecording()) autodrive::tick();
     world::drawInfoOverlay();
     DrawCameraHud();
 
@@ -88,6 +91,7 @@ static void ScriptMain() {
       IGCS_UpdateData(0, 0, 0, 0, 0, 0, g_CamFOV, false);
     }
 
+    camdrive::endTick();
     scriptWait(0);
   }
 }
@@ -99,6 +103,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
     keyboardHandlerRegister(input::onKeyboard);
     break;
   case DLL_PROCESS_DETACH:
+    camdrive::shutdown();
     input::shutdown();
     keyboardHandlerUnregister(input::onKeyboard);
     scriptUnregister(module);

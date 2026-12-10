@@ -8,6 +8,7 @@
 // Keys: F1 opens/closes (SimpleCamera.ini MenuKey). Up/Down move, Left/Right change, Enter selects,
 // Backspace goes back; hold Shift for 10x steps. Pad: LB+RB opens, D-pad
 // moves/changes, A selects, B goes back.
+#include "autodrive.h"
 #include "menu.h"
 #include "camera.h"
 #include "draw.h"
@@ -766,9 +767,21 @@ void PageSequences(Page &p) {
   }
 }
 
+void PageAutoDrive(Page &p) {
+  p.title = "Auto Drive";
+  bool on = autodrive::g_Enabled;
+  if (p.toggle("Enabled", &on, "The AI drives your current vehicle, so the camera can film it."))
+    on ? void(autodrive::g_Enabled = true) : autodrive::stop();
+  static const char *dests[] = {"Go To Waypoint", "Drive Anywhere"};
+  p.list("Destination", &autodrive::g_Mode, dests, 2, "Drive to your map waypoint, or wander the roads.");
+  p.slider("Speed (m/s)", &autodrive::g_Speed, 1.0f, 60.0f, 1.0f, "%.0f", "Target speed for the AI.");
+  p.action("Status", nullptr, autodrive::g_Enabled ? autodrive::status() : "Off");
+}
+
 void PageWorld(Page &p) {
   p.title = "World";
   p.toggle("Hide Player", &g_HidePlayer, "Hide your character while a camera is active.");
+  p.submenu("Auto Drive", PageAutoDrive, "The AI drives your vehicle (to the waypoint or anywhere) while you film.");
   static const char *hudModes[] = {"Off", "While Camera Up", "Always"};
   p.list("Hide Game HUD", &g_HideGameHud, hudModes, 3,
          "Hide the game's HUD (minimap, prompts, notifications). Renders always hide it.");
