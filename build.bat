@@ -3,6 +3,7 @@ rem Simple Camera - build SimpleCamera.asi with MSVC, for ViceHook or VISE.
 rem   build.bat            ViceHook plugin: build\SimpleCamera.asi (goes in ViceHook's mods folder)
 rem   build.bat deploy     the same, then copy into %%LARP_MODS%%
 rem   build.bat vise       VISE plugin: build\vise\SimpleCamera.asi (goes in VISE's plugins folder)
+rem   build.bat addon      ReShade add-on: build\SimpleCamera.addon64 (goes next to ReShade; hides the game's HUD)
 setlocal EnableExtensions
 cd /d "%~dp0"
 
@@ -27,6 +28,7 @@ call "%VCVARS%" >nul
 
 if not exist build mkdir build
 if /i "%~1"=="vise" goto build_vise
+if /i "%~1"=="addon" goto build_addon
 if not exist build\ViceHook.lib (
   lib /nologo /def:"%SDK%\ViceHook.def" /machine:x64 /out:build\ViceHook.lib >nul || exit /b 1
 )
@@ -51,4 +53,13 @@ cl /nologo /std:c++17 /O2 /EHsc /MT /LD /utf-8 /W3 /D_CRT_SECURE_NO_WARNINGS /DN
    /link user32.lib gdi32.lib psapi.lib ole32.lib /IMPLIB:build\vise\SimpleCamera.lib /OUT:build\vise\SimpleCamera.asi
 if errorlevel 1 exit /b 1
 echo Built build\vise\SimpleCamera.asi
+exit /b 0
+
+:build_addon
+if not exist build\addon mkdir build\addon
+cl /nologo /std:c++17 /O2 /EHsc /MT /LD /utf-8 /W3 /D_CRT_SECURE_NO_WARNINGS /DNOMINMAX ^
+   /Iexternal\reshade /Iexternal\imgui /Fobuild\addon\ addon\hud_addon.cpp ^
+   /link /IMPLIB:build\addon\SimpleCamera_addon.lib /OUT:build\SimpleCamera.addon64
+if errorlevel 1 exit /b 1
+echo Built build\SimpleCamera.addon64
 exit /b 0

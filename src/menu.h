@@ -1,4 +1,4 @@
-// Simple Camera (ViceHook) - in-game menu on ViceHook's overlay (immediate mode).
+// Simple Camera - in-game menu (immediate mode), laid out and drawn like the GTA V Simple Camera's NativeMenu.
 #pragma once
 
 namespace menu {
@@ -10,6 +10,14 @@ bool isOpen();
 void setStatus(const char *fmt, ...); // short message under the menu / HUD
 void close();
 extern int g_MenuKey;                  // default F1
+
+// Appearance (ini [UI]): the GTA V Simple Camera's Spotlight theme by default.
+extern float g_MenuPosX, g_MenuPosY, g_MenuScale;
+extern int g_MenuAccentR, g_MenuAccentG, g_MenuAccentB;
+extern int g_MenuBgR, g_MenuBgG, g_MenuBgB;
+extern int g_MenuTextR, g_MenuTextG, g_MenuTextB;
+extern int g_MenuSelR, g_MenuSelG, g_MenuSelB;
+extern int g_MenuSelTextR, g_MenuSelTextG, g_MenuSelTextB;
 
 } // namespace menu
 

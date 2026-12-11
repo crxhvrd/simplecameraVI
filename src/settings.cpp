@@ -17,6 +17,17 @@ enum Kind { F, I, B };
 struct Entry { const char *section, *key; Kind kind; void *ptr; };
 
 const Entry kEntries[] = {
+    {"UI", "MenuPosX", F, &menu::g_MenuPosX},
+    {"UI", "MenuPosY", F, &menu::g_MenuPosY},
+    {"UI", "MenuScale", F, &menu::g_MenuScale},
+    {"UI", "AccentR", I, &menu::g_MenuAccentR}, {"UI", "AccentG", I, &menu::g_MenuAccentG},
+    {"UI", "AccentB", I, &menu::g_MenuAccentB},
+    {"UI", "BgR", I, &menu::g_MenuBgR}, {"UI", "BgG", I, &menu::g_MenuBgG}, {"UI", "BgB", I, &menu::g_MenuBgB},
+    {"UI", "TextR", I, &menu::g_MenuTextR}, {"UI", "TextG", I, &menu::g_MenuTextG},
+    {"UI", "TextB", I, &menu::g_MenuTextB},
+    {"UI", "SelR", I, &menu::g_MenuSelR}, {"UI", "SelG", I, &menu::g_MenuSelG}, {"UI", "SelB", I, &menu::g_MenuSelB},
+    {"UI", "SelTextR", I, &menu::g_MenuSelTextR}, {"UI", "SelTextG", I, &menu::g_MenuSelTextG},
+    {"UI", "SelTextB", I, &menu::g_MenuSelTextB},
     {"Camera", "Speed", F, &g_CamSpeed},
     {"Camera", "Sensitivity", F, &g_CamSensitivity},
     {"Camera", "InvertMouseY", B, &g_InvertMouseY},

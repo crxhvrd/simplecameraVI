@@ -11,6 +11,7 @@
 #include "draw.h"
 #include "probe.h"
 #include "menu.h"
+#include "sequence.h"
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -219,17 +220,26 @@ void RandomizeShakePattern() {
   s_ShakePhase = 0.0f;
 }
 
+// dt may be negative or zero for sequences: it is the change of the SEQUENCE clock since the last push, so the shake
+// follows the timeline - a render that holds or rewinds the clock to its frame marks holds or rewinds the shake too
+// (12-11: the shake ran on per-tick dt, and a render ticks many times per output frame - flush frames, motion-blur
+// sample waits - so rendered shake came out faster than live).
+static float s_ShakeLastSpeed = 0.0f;
 static void ComputeShakeOffsets(float dt, float &dx, float &dy, float &dz, float &dPitch,
                                 float &dYaw, float &dRoll) {
   dx = dy = dz = dPitch = dYaw = dRoll = 0.0f;
   if (!g_ShakeEnabled || g_ShakeAmp <= 0.0001f) return;
-  float speed = 0.0f;
+  const float adt = fabsf(dt);
+  float speed = s_ShakeLastSpeed; // held while the clock stands still
   if (g_DroneMode) {
     speed = sqrtf(s_DroneVelX * s_DroneVelX + s_DroneVelY * s_DroneVelY + s_DroneVelZ * s_DroneVelZ);
-  } else if (s_HasPrevPos && dt > 0.0001f) {
+  } else if (s_HasPrevPos && adt > 0.0001f) {
     float ddx = s_PosX - s_PrevPosX, ddy = s_PosY - s_PrevPosY, ddz = s_PosZ - s_PrevPosZ;
-    speed = sqrtf(ddx * ddx + ddy * ddy + ddz * ddz) / dt;
+    speed = sqrtf(ddx * ddx + ddy * ddy + ddz * ddz) / adt;
+  } else if (!s_HasPrevPos) {
+    speed = 0.0f;
   }
+  s_ShakeLastSpeed = speed;
   float speedNorm = speed / (g_ShakeSpeedRefMax > 0.0f ? g_ShakeSpeedRefMax : 30.0f);
   speedNorm = std::max(0.0f, std::min(1.0f, speedNorm));
   float effFreq = g_ShakeFreq * (1.0f + g_ShakeSpeedFreqCoupling * speedNorm);
@@ -237,13 +247,14 @@ static void ComputeShakeOffsets(float dt, float &dx, float &dy, float &dz, float
   if (g_ShakeStopWhenStill) {
     float target = (speed > 0.05f) ? 1.0f : 0.0f;
     float rate = (target > s_ShakeMotionFactor) ? 12.0f : 4.0f;
-    s_ShakeMotionFactor += (target - s_ShakeMotionFactor) * (1.0f - expf(-dt * rate));
+    s_ShakeMotionFactor += (target - s_ShakeMotionFactor) * (1.0f - expf(-adt * rate));
   } else {
     s_ShakeMotionFactor = 1.0f;
   }
   if (s_ShakeMotionFactor < 0.001f) return;
   s_ShakePhase += dt * effFreq * 2.0f * PI;
   if (s_ShakePhase > 1000.0f * 2.0f * PI) s_ShakePhase -= 1000.0f * 2.0f * PI;
+  if (s_ShakePhase < 0.0f) s_ShakePhase += 1000.0f * 2.0f * PI;
   float n[6];
   for (int i = 0; i < 6; ++i) n[i] = ShakeNoise1D(s_ShakePhase * s_ShakeAxisFreqMul[i], s_ShakeSeeds[i]);
   float posMag = effAmp * 0.05f * g_ShakePosWeight * s_ShakeMotionFactor;
@@ -964,10 +975,24 @@ void SequencePushToEngine(float dt) {
   else
     Detach();
   float sdx = 0, sdy = 0, sdz = 0, sdp = 0, sdyw = 0, sdr = 0;
-  if (dt > 0.0f) {
-    ComputeShakeOffsets(dt, sdx, sdy, sdz, sdp, sdyw, sdr);
-    s_PrevPosX = s_PosX; s_PrevPosY = s_PosY; s_PrevPosZ = s_PosZ;
-    s_HasPrevPos = true;
+  // While playing, the shake runs on the sequence clock (see ComputeShakeOffsets), so every push during playback -
+  // including the render's clock holds/rewinds, which arrive with dt 0 - carries the shake for that exact time.
+  static float s_ShakeSeqT = 0.0f;
+  static bool s_ShakeSeqValid = false;
+  (void)dt;
+  if (g_SequencePlaybackActive) {
+    const float t = Sequence_CurrentTime();
+    float d = s_ShakeSeqValid ? t - s_ShakeSeqT : 0.0f;
+    if (fabsf(d) > 0.5f) d = 0.0f; // loop wrap or a jump: no sweep through the noise
+    s_ShakeSeqT = t;
+    s_ShakeSeqValid = true;
+    ComputeShakeOffsets(d, sdx, sdy, sdz, sdp, sdyw, sdr);
+    if (d != 0.0f) {
+      s_PrevPosX = s_PosX; s_PrevPosY = s_PosY; s_PrevPosZ = s_PosZ;
+      s_HasPrevPos = true;
+    }
+  } else {
+    s_ShakeSeqValid = false; // idle scrub: no shake (as before)
   }
   if (!useAttach) PushCoord(s_PosX + sdx, s_PosY + sdy, s_PosZ + sdz);
   PushRot(s_Pitch + sdp, g_CamRoll + sdr, s_Yaw + sdyw);
