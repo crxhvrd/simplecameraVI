@@ -11,6 +11,7 @@
 // moves/changes, A selects, B goes back.
 #include "autodrive.h"
 #include "menu.h"
+#include "phonecam.h"
 #include "camera.h"
 #include "draw.h"
 #include "igcs_bridge.h"
@@ -478,6 +479,7 @@ void PageMisc(Page &p);
 void PageWorld(Page &p);
 void PageTime(Page &p);
 void PageAutoDrive(Page &p);
+void PagePhone(Page &p);
 void PageAppearance(Page &p);
 void PageApLayout(Page &p);
 void PageApColors(Page &p);
@@ -537,6 +539,7 @@ void PageRoot(Page &p) {
     p.submenu("Lens", PageLens, "Field of view and roll.");
     p.submenu("Camera Effects", PageEffects, "Procedural handheld shake.");
     p.submenu("Misc", PageMisc, "Player linkage and quick actions.");
+    p.submenu("Phone Camera", PagePhone, "Use your phone as a handheld camera (Chrome + AR) and record takes.");
     p.submenu("World & Scene", PageWorld, "Time, weather, auto drive, HUD, player visibility.");
     p.submenu("Appearance", PageAppearance, "Menu position, size and colours.");
     p.heading("");
@@ -574,6 +577,7 @@ void PageRoot(Page &p) {
     p.submenu("Playback Settings", PagePlayback, "Loop, speed, close loop, markers.");
     p.submenu("Entity Lock (Follow)", PageSeqFollow, "Anchor the camera path to a moving ped or vehicle.");
     p.submenu("Vehicle Clip", PageVehicles, "Record cars you drive and replay them on this timeline.");
+    p.submenu("Phone Camera", PagePhone, "Use your phone as a handheld camera (Chrome + AR); takes become sequences.");
     p.submenu("Sequences", PageSequences, "New, save, switch, delete.");
     p.submenu("Render to Images", PageRender, "Play the sequence in slow motion and save every frame through ReShade.");
     p.submenu("World & Scene", PageWorld, "Time, weather, auto drive, HUD, player visibility.");
@@ -763,6 +767,45 @@ void PageAutoDrive(Page &p) {
   p.list("Destination", &autodrive::g_Mode, dests, 2, "Drive to your map waypoint, or wander the roads.");
   p.slider("Speed (m/s)", &autodrive::g_Speed, 1.0f, 60.0f, 1.0f, "%.0f", "Target speed for the AI.");
   p.info("Status", autodrive::g_Enabled ? autodrive::status() : "Off");
+}
+
+// ---- phone camera --------------------------------------------------------------
+void PagePhone(Page &p) {
+  p.title = "Phone Camera";
+  p.toggle("Enabled", &phone::g_Enabled, "Serve the phone page on this PC (localhost only unless Wi-Fi is allowed).");
+  p.info("Status", phone::status());
+  p.info("PC (once per cable)", Fmt("adb reverse tcp:%d tcp:%d", phone::g_Port, phone::g_Port));
+  p.info("Phone (Chrome)", Fmt("localhost:%d", phone::g_Port));
+  p.heading("Shot");
+  if (p.action(phone::recording() ? "Stop Recording" : "Record Take",
+               "Records the phone's motion as a new sequence (Phone take N), ready to play and render."))
+    phone::toggleRecord();
+  if (p.action("Recenter", "The camera keeps its view; the way the phone points now becomes straight ahead."))
+    phone::recalibrate();
+  static const char *moves[] = {"Phone (walk around)", "Rotation Only (WASD / pad move)"};
+  p.list("Movement", &phone::g_MoveMode, moves, 2,
+         "Phone: walking with the phone moves the camera. Rotation Only: the phone just aims; move with WASD or the pad "
+         "(for sitting at the desk, or when AR tracking is poor). The phone's Walk / Aim button switches it too.");
+  p.slider("Movement Scale", &phone::g_Scale, 0.1f, 50.0f, 0.1f, "%.1fx",
+           "In-game metres per metre you move the phone (the phone's Scale buttons set it too).");
+  p.slider("Smoothing", &phone::g_Smoothing, 0.0f, 0.5f, 0.01f, "%.2f s", "Softens hand jitter. 0 = raw phone motion.");
+  p.toggle("Level Horizon", &phone::g_LockRoll, "Ignore the phone's roll: the horizon stays level.");
+  p.toggle("Zoom From Phone", &phone::g_UsePhoneFov, "The phone's FOV slider sets the field of view.");
+  p.heading("Setup");
+  static const char *turns[] = {"None", "+90", "180", "-90"};
+  p.list("Roll Correction", &phone::g_RollTurn, turns, 4,
+         "Only if the picture comes out rotated: turns the phone's roll by this much.");
+  p.slider("Record Rate", &phone::g_RecordRate, 5.0f, 60.0f, 5.0f, "%.0f / s", "Keyframes per second in a recorded take.");
+  p.slider("Stream Buffer", &phone::g_Latency, 0.0f, 150.0f, 5.0f, "%.0f ms",
+           "Minimum hold-back of the phone's stream. It grows by itself on a shaky connection (up to 250 ms); "
+           "lower = less lag on a good one.");
+  p.toggle("Allow Wi-Fi Connections", &phone::g_Network,
+           "Also accept the phone over the local network (Chrome flag route instead of adb). Windows may ask about the firewall.");
+  p.heading("");
+  if (p.action("Save Settings", "Writes SimpleCamera.ini ([Phone]).")) {
+    settings::save();
+    setStatus("Settings saved");
+  }
 }
 
 // ---- appearance --------------------------------------------------------------

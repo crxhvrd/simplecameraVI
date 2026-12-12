@@ -7,6 +7,7 @@
 #include "igcs_bridge.h"
 #include "input.h"
 #include "menu.h"
+#include "phonecam.h"
 #include "sequence.h"
 #include "world.h"
 #include "vehicleclip.h"
@@ -14,7 +15,7 @@
 #include "render.h"
 #include <cstdlib>
 
-#define SIMPLECAMERA_VERSION "0.4.0"
+#define SIMPLECAMERA_VERSION "0.5.0"
 #ifdef SC_HOST_VISE
 #define SC_HOST_NAME "VISE"
 #else
@@ -91,6 +92,7 @@ static void ScriptMain() {
       IGCS_UpdateData(0, 0, 0, 0, 0, 0, g_CamFOV, false);
     }
 
+    phone::tick();
     camdrive::endTick();
     scriptWait(0);
   }
@@ -103,6 +105,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
     keyboardHandlerRegister(input::onKeyboard);
     break;
   case DLL_PROCESS_DETACH:
+    phone::shutdown();
     camdrive::shutdown();
     input::shutdown();
     keyboardHandlerUnregister(input::onKeyboard);

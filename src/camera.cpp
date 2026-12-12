@@ -11,6 +11,7 @@
 #include "draw.h"
 #include "probe.h"
 #include "menu.h"
+#include "phonecam.h"
 #include "sequence.h"
 #include <algorithm>
 #include <cstdio>
@@ -600,84 +601,94 @@ void UpdateFreeCamera() {
     }
   }
 
-  // ---- User input (not while IGCS holds the camera or it's locked) ----
-  if (!IGCS_IsSessionActive() && !g_LockCamera) {
+  // ---- Phone camera (phonecam.cpp) replaces mouse/keyboard while it streams a live pose ----
+  // In Rotation Only mode the phone aims and the keyboard / pad still moves the camera (translation below).
+  const bool phoneDrove = phone::driveCamera(dt, s_PosX, s_PosY, s_PosZ, s_Pitch, s_Yaw, g_CamRoll, g_CamFOV);
+  const bool phoneMoves = phoneDrove && phone::movesPosition();
+  if (phoneDrove) {
+    s_AcroMatrix = EulerToQuat(s_Pitch, s_Yaw, g_CamRoll);
+    if (phoneMoves) s_DroneVelX = s_DroneVelY = s_DroneVelZ = 0.0f;
+  }
+  if (!phoneMoves && !IGCS_IsSessionActive() && !g_LockCamera) {
+    // ---- User input (not while IGCS holds the camera or it's locked) ----
     const input::Pad &pad = input::pad();
-    float lookYaw, lookPitch;
-    ReadLook(dt, lookYaw, lookPitch);
+    if (!phoneDrove) { // rotation + zoom: the phone has them while it drives
+      float lookYaw, lookPitch;
+      ReadLook(dt, lookYaw, lookPitch);
 
-    if (g_DroneMode) {
-      // Drone: rotation rates chase the input (look deltas -> deg/sec)
-      float targetYawRate = dt > 0 ? lookYaw / dt : 0;
-      float targetPitchRate = dt > 0 ? lookPitch / dt : 0;
-      float sf = 1.0f - expf(-g_DroneRotSmoothing * dt);
-      s_DroneYawRate += (targetYawRate - s_DroneYawRate) * sf;
-      s_DronePitchRate += (targetPitchRate - s_DronePitchRate) * sf;
-      if (!g_RotationEngine) {
-        s_Yaw += s_DroneYawRate * dt;
-        s_Pitch += s_DronePitchRate * dt;
-      }
-    } else if (!g_RotationEngine) {
-      s_Yaw += lookYaw;
-      s_Pitch += lookPitch;
-    }
-    if (!g_RotationEngine) s_Pitch = std::max(-89.0f, std::min(89.0f, s_Pitch));
-
-    // Roll: Q/E, pad LB/RB (both together = menu combo, so they cancel)
-    float rollDelta = 0.0f;
-    if (input::keyDown('Q')) rollDelta -= 45.0f * dt;
-    if (input::keyDown('E')) rollDelta += 45.0f * dt;
-    if (!g_MenuOpen) {
-      if (input::padDown(0x0100)) rollDelta -= 45.0f * dt; // LB
-      if (input::padDown(0x0200)) rollDelta += 45.0f * dt; // RB
-    }
-    rollDelta *= g_RollSpeed;
-    if (g_DroneMode && !g_RotationEngine) {
-      g_CamRoll += rollDelta;
-      float bankTarget = -s_DroneYawRate * (g_DroneBanking / 60.0f);
-      g_CamRoll += (bankTarget - g_CamRoll) * (1.0f - expf(-4.0f * dt));
-    } else if (!g_RotationEngine) {
-      g_CamRoll += rollDelta;
-    }
-    if (!g_RotationEngine) g_CamRoll = wrap180(g_CamRoll);
-
-    if (g_RotationEngine) {
-      float pitchDelta = g_DroneMode ? s_DronePitchRate * dt : lookPitch;
-      float yawDelta = g_DroneMode ? s_DroneYawRate * dt : lookYaw;
-      float finalRoll = rollDelta;
       if (g_DroneMode) {
+        // Drone: rotation rates chase the input (look deltas -> deg/sec)
+        float targetYawRate = dt > 0 ? lookYaw / dt : 0;
+        float targetPitchRate = dt > 0 ? lookPitch / dt : 0;
         float sf = 1.0f - expf(-g_DroneRotSmoothing * dt);
-        s_DroneRollRate += (rollDelta * 60.0f - s_DroneRollRate) * sf;
-        finalRoll = s_DroneRollRate * dt;
+        s_DroneYawRate += (targetYawRate - s_DroneYawRate) * sf;
+        s_DronePitchRate += (targetPitchRate - s_DronePitchRate) * sf;
+        if (!g_RotationEngine) {
+          s_Yaw += s_DroneYawRate * dt;
+          s_Pitch += s_DronePitchRate * dt;
+        }
+      } else if (!g_RotationEngine) {
+        s_Yaw += lookYaw;
+        s_Pitch += lookPitch;
       }
-      s_AcroMatrix = MultiplyQuat(s_AcroMatrix, AxisAngleToQuat(0, 0, 1, yawDelta * DEG2RAD));
-      s_AcroMatrix = MultiplyQuat(s_AcroMatrix, AxisAngleToQuat(1, 0, 0, pitchDelta * DEG2RAD));
-      s_AcroMatrix = MultiplyQuat(s_AcroMatrix, AxisAngleToQuat(0, 1, 0, finalRoll * DEG2RAD));
-      s_AcroMatrix = NormalizeQuat(s_AcroMatrix);
-      QuatToEuler(s_AcroMatrix, s_Pitch, s_Yaw, g_CamRoll);
-    } else {
-      s_AcroMatrix = EulerToQuat(s_Pitch, s_Yaw, g_CamRoll);
-    }
+      if (!g_RotationEngine) s_Pitch = std::max(-89.0f, std::min(89.0f, s_Pitch));
 
-    // ---- FOV: +/- keys, pad D-pad up/down (menu closed). Wheel = speed ----
-    float zoomRate = g_ZoomSpeed * 30.0f;
-    float targetFovRate = 0.0f;
-    if (input::keyDown(VK_OEM_PLUS) || input::keyDown(VK_ADD)) targetFovRate -= zoomRate;
-    if (input::keyDown(VK_OEM_MINUS) || input::keyDown(VK_SUBTRACT)) targetFovRate += zoomRate;
-    if (!g_MenuOpen) {
-      if (input::padDown(0x0001)) targetFovRate -= zoomRate; // D-pad up
-      if (input::padDown(0x0002)) targetFovRate += zoomRate; // D-pad down
+      // Roll: Q/E, pad LB/RB (both together = menu combo, so they cancel)
+      float rollDelta = 0.0f;
+      if (input::keyDown('Q')) rollDelta -= 45.0f * dt;
+      if (input::keyDown('E')) rollDelta += 45.0f * dt;
+      if (!g_MenuOpen) {
+        if (input::padDown(0x0100)) rollDelta -= 45.0f * dt; // LB
+        if (input::padDown(0x0200)) rollDelta += 45.0f * dt; // RB
+      }
+      rollDelta *= g_RollSpeed;
+      if (g_DroneMode && !g_RotationEngine) {
+        g_CamRoll += rollDelta;
+        float bankTarget = -s_DroneYawRate * (g_DroneBanking / 60.0f);
+        g_CamRoll += (bankTarget - g_CamRoll) * (1.0f - expf(-4.0f * dt));
+      } else if (!g_RotationEngine) {
+        g_CamRoll += rollDelta;
+      }
+      if (!g_RotationEngine) g_CamRoll = wrap180(g_CamRoll);
+
+      if (g_RotationEngine) {
+        float pitchDelta = g_DroneMode ? s_DronePitchRate * dt : lookPitch;
+        float yawDelta = g_DroneMode ? s_DroneYawRate * dt : lookYaw;
+        float finalRoll = rollDelta;
+        if (g_DroneMode) {
+          float sf = 1.0f - expf(-g_DroneRotSmoothing * dt);
+          s_DroneRollRate += (rollDelta * 60.0f - s_DroneRollRate) * sf;
+          finalRoll = s_DroneRollRate * dt;
+        }
+        s_AcroMatrix = MultiplyQuat(s_AcroMatrix, AxisAngleToQuat(0, 0, 1, yawDelta * DEG2RAD));
+        s_AcroMatrix = MultiplyQuat(s_AcroMatrix, AxisAngleToQuat(1, 0, 0, pitchDelta * DEG2RAD));
+        s_AcroMatrix = MultiplyQuat(s_AcroMatrix, AxisAngleToQuat(0, 1, 0, finalRoll * DEG2RAD));
+        s_AcroMatrix = NormalizeQuat(s_AcroMatrix);
+        QuatToEuler(s_AcroMatrix, s_Pitch, s_Yaw, g_CamRoll);
+      } else {
+        s_AcroMatrix = EulerToQuat(s_Pitch, s_Yaw, g_CamRoll);
+      }
+
+      // ---- FOV: +/- keys, pad D-pad up/down (menu closed). Wheel = speed ----
+      float zoomRate = g_ZoomSpeed * 30.0f;
+      float targetFovRate = 0.0f;
+      if (input::keyDown(VK_OEM_PLUS) || input::keyDown(VK_ADD)) targetFovRate -= zoomRate;
+      if (input::keyDown(VK_OEM_MINUS) || input::keyDown(VK_SUBTRACT)) targetFovRate += zoomRate;
+      if (!g_MenuOpen) {
+        if (input::padDown(0x0001)) targetFovRate -= zoomRate; // D-pad up
+        if (input::padDown(0x0002)) targetFovRate += zoomRate; // D-pad down
+      }
+      if (g_DroneMode && g_DroneFovSmoothing > 0.0f) {
+        s_DroneFovRate += (targetFovRate - s_DroneFovRate) * (1.0f - expf(-g_DroneFovSmoothing * dt));
+        g_CamFOV += s_DroneFovRate * dt;
+      } else {
+        g_CamFOV += targetFovRate * dt;
+        s_DroneFovRate = 0.0f;
+      }
+      g_CamFOV = std::max(5.0f, std::min(130.0f, g_CamFOV));
     }
     int wheel = input::mouseWheel();
     if (wheel) g_CamSpeed = std::max(0.1f, std::min(20.0f, g_CamSpeed * powf(1.15f, float(wheel))));
-    if (g_DroneMode && g_DroneFovSmoothing > 0.0f) {
-      s_DroneFovRate += (targetFovRate - s_DroneFovRate) * (1.0f - expf(-g_DroneFovSmoothing * dt));
-      g_CamFOV += s_DroneFovRate * dt;
-    } else {
-      g_CamFOV += targetFovRate * dt;
-      s_DroneFovRate = 0.0f;
-    }
-    g_CamFOV = std::max(5.0f, std::min(130.0f, g_CamFOV));
 
     // ---- Translation ----
     float moveForward = pad.ly, moveRight = pad.lx, moveUp = pad.rt - pad.lt;

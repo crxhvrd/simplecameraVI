@@ -3,6 +3,7 @@
 #include "camdrive.h"
 #include "camera.h"
 #include "menu.h"
+#include "phonecam.h"
 #include "sequence.h"
 #include "world.h"
 #include "render.h"
@@ -38,6 +39,18 @@ const Entry kEntries[] = {
     {"Camera", "RememberPosition", B, &g_RememberCamPosition},
     {"Camera", "ShowHud", B, &g_ShowCamHud},
     {"Camera", "SmoothDrive", B, &camdrive::g_Enabled},
+    {"Phone", "Enabled", B, &phone::g_Enabled},
+    {"Phone", "Port", I, &phone::g_Port},
+    {"Phone", "AllowNetwork", B, &phone::g_Network},
+    {"Phone", "Scale", F, &phone::g_Scale},
+    {"Phone", "Smoothing", F, &phone::g_Smoothing},
+    {"Phone", "LevelHorizon", B, &phone::g_LockRoll},
+    {"Phone", "RollTurn", I, &phone::g_RollTurn},
+    {"Phone", "ZoomFromPhone", B, &phone::g_UsePhoneFov},
+    {"Phone", "RecordRate", F, &phone::g_RecordRate},
+    {"Phone", "StreamBufferMs", F, &phone::g_Latency},
+    {"Phone", "MoveMode", I, &phone::g_MoveMode},
+    {"Phone", "MaxSpeed", F, &phone::g_MaxSpeed},
     {"AutoDrive", "Destination", I, &autodrive::g_Mode},
     {"AutoDrive", "Speed", F, &autodrive::g_Speed},
     {"Drone", "Enabled", B, &g_DroneMode},
