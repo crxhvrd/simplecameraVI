@@ -7,7 +7,7 @@
 // effect events, sequences) need no bookkeeping.
 //
 // Keys: F1 opens/closes (SimpleCamera.ini MenuKey). Up/Down move, Left/Right change, Enter selects,
-// Backspace goes back; hold Shift for 10x steps. Pad: LB+RB opens, D-pad
+// Backspace goes back; hold Shift for 10x steps. Pad: RB + D-pad Right opens, D-pad
 // moves/changes, A selects, B goes back.
 #include "autodrive.h"
 #include "menu.h"
@@ -108,6 +108,13 @@ Repeat g_rUp, g_rDown, g_rLeft, g_rRight;
 bool g_open = false;
 } // namespace
 int g_MenuKey = VK_F1; // F8 is Kerosene's clean-recording key under Larp
+
+// The pad combo that opens the menu: RB + D-pad Right, the only controller combo Simple Camera uses (12-14: LB+RB,
+// L3+R3 and the others all clashed with the game's own inputs). RB held, then D-pad Right.
+int g_PadCombo = 0; // kept for old ini files; unused
+int padComboCount() { return 1; }
+const char *padComboName(int) { return "RB + D-pad Right"; }
+bool padComboPressed() { return input::padDown(0x0200) && input::padPressed(0x0008); }
 namespace {
 char g_status[160] = {0};
 double g_statusUntil = 0;
@@ -480,6 +487,7 @@ void PageWorld(Page &p);
 void PageTime(Page &p);
 void PageAutoDrive(Page &p);
 void PagePhone(Page &p);
+
 void PageAppearance(Page &p);
 void PageApLayout(Page &p);
 void PageApColors(Page &p);
@@ -540,7 +548,7 @@ void PageRoot(Page &p) {
     p.submenu("Camera Effects", PageEffects, "Procedural handheld shake.");
     p.submenu("Misc", PageMisc, "Player linkage and quick actions.");
     p.submenu("Phone Camera", PagePhone, "Use your phone as a handheld camera (Chrome + AR) and record takes.");
-    p.submenu("World & Scene", PageWorld, "Time, weather, auto drive, HUD, player visibility.");
+      p.submenu("World & Scene", PageWorld, "Time, weather, auto drive, HUD, player visibility.");
     p.submenu("Appearance", PageAppearance, "Menu position, size and colours.");
     p.heading("");
     if (p.action("Save Settings", "Writes SimpleCamera.ini next to the .asi.")) {
@@ -578,7 +586,7 @@ void PageRoot(Page &p) {
     p.submenu("Entity Lock (Follow)", PageSeqFollow, "Anchor the camera path to a moving ped or vehicle.");
     p.submenu("Vehicle Clip", PageVehicles, "Record cars you drive and replay them on this timeline.");
     p.submenu("Phone Camera", PagePhone, "Use your phone as a handheld camera (Chrome + AR); takes become sequences.");
-    p.submenu("Sequences", PageSequences, "New, save, switch, delete.");
+      p.submenu("Sequences", PageSequences, "New, save, switch, delete.");
     p.submenu("Render to Images", PageRender, "Play the sequence in slow motion and save every frame through ReShade.");
     p.submenu("World & Scene", PageWorld, "Time, weather, auto drive, HUD, player visibility.");
     p.submenu("Appearance", PageAppearance, "Menu position, size and colours.");
@@ -663,6 +671,8 @@ void PageMisc(Page &p) {
   if (p.action("Snap Camera to Player")) SnapCameraToPlayer();
   if (p.action("Level Horizon (reset roll)")) LevelCameraHorizon();
   if (p.action("Move Player to Camera", "Teleport your character to the camera.")) MovePlayerToCamera();
+  p.heading("Controller");
+  p.info("Open Menu (pad)", padComboName());
   p.heading("IGCS");
   p.info("IGCS Connector", IGCS_IsConnected() ? (IGCS_IsSessionActive() ? "session active" : "connected") : "not found");
   static const char *igcsWorld[] = {"Freeze World", "Slow to 1%", "Leave As Is"};
@@ -767,6 +777,57 @@ void PageAutoDrive(Page &p) {
   p.list("Destination", &autodrive::g_Mode, dests, 2, "Drive to your map waypoint, or wander the roads.");
   p.slider("Speed (m/s)", &autodrive::g_Speed, 1.0f, 60.0f, 1.0f, "%.0f", "Target speed for the AI.");
   p.info("Status", autodrive::g_Enabled ? autodrive::status() : "Off");
+}
+
+// ---- keeping the D-pad, A, B and the arrow keys from the game while the menu is open ---------------------------
+// The runner reads the pad itself (Vodka: GameInput over SDL / HID / XInput), so the XInputGetState patch in
+// input.cpp never sees it (12-14: never called under Vodka). The game's own control layer is: every frame the menu
+// is open, PAD::DISABLE_CONTROL_ACTION(type, joaat(name), TRUE) for the actions the D-pad and arrows drive (names
+// from the game's data, data.rpf; unknown hashes are ignored by the game). Types 0 (player) and 2 (frontend).
+uint32_t joaat(const char *s) {
+  uint32_t h = 0;
+  for (; *s; ++s) {
+    h += uint8_t(tolower(uint8_t(*s)));
+    h += h << 10;
+    h ^= h >> 6;
+  }
+  h += h << 3;
+  h ^= h >> 11;
+  h += h << 15;
+  return h;
+}
+void blockMenuNavInGame() {
+  static const char *const kActions[] = {
+      "INPUT_PHONE", "INPUT_CELLPHONE_UP", "INPUT_SELECT_RADAR_MODE", "INPUT_REVEAL_HUD", "INPUT_HINTS",
+      "INPUT_HINTS_AND_PROMPT_PICKER", "INPUT_OPEN_WHEEL_MENU", "INPUT_SELECT_NEXT_WHEEL",
+      "INPUT_HUD_QUICK_SELECT_NEXT_ITEM", "INPUT_HUD_QUICK_SELECT_PREV_ITEM", "INPUT_HUD_QUICK_SELECT_NEXT_WHEEL",
+      "INPUT_HUD_QUICK_SELECT_AUDIO_SELECTION_NEXT", "INPUT_HUD_QUICK_SELECT_AUDIO_SELECTION_PREV",
+      "INPUT_HUD_QUICK_SELECT_AUDIO_TRACK_REVERSE", "INPUT_HUD_QUICK_SELECT_AUDIO_TRACK_SKIP",
+      "INPUT_HUD_QUICK_SELECT_AUDIO_VOLUME_CYCLE", "INPUT_HUD_QUICK_SELECT_QUICK_USE_PRIMARY",
+      "INPUT_HUD_QUICK_SELECT_QUICK_USE_SECONDARY", "INPUT_HUD_QUICK_SELECT_QUICK_USE_RDOWN",
+      "INPUT_HUD_QUICK_SELECT_QUICK_USE_RRIGHT", "INPUT_HUD_QUICK_SELECT_TOGGLE_STATS_ALT",
+      "INPUT_VEH_OPEN_VEHICLE_MENU", "INPUT_SWITCH_CHARACTER", "INPUT_SHOW_SWITCH_CHARACTER", "INPUT_FEED_INTERACT",
+      "INPUT_FRONTEND_NAV_UP", "INPUT_FRONTEND_NAV_DOWN", "INPUT_FRONTEND_NAV_LEFT", "INPUT_FRONTEND_NAV_RIGHT",
+      "INPUT_GAME_MENU_UP", "INPUT_GAME_MENU_DOWN", "INPUT_GAME_MENU_LEFT", "INPUT_GAME_MENU_RIGHT",
+      "INPUT_MAP_MENU_LEFT", "INPUT_MAP_MENU_RIGHT", "INPUT_NAV_DIRECTION_NEXT", "INPUT_NAV_DIRECTION_PREVIOUS",
+      // A (the menu's select) and B (its back), 12-14
+      "INPUT_JUMP", "INPUT_SPRINT", "INPUT_CONTEXT_A", "INPUT_INTERACT_LOCKON_A", "INPUT_FRONTEND_ACCEPT",
+      "INPUT_GAME_MENU_ACCEPT", "INPUT_DUCK", "INPUT_MELEE_ATTACK", "INPUT_CONTEXT_B", "INPUT_FRONTEND_CANCEL",
+      "INPUT_GAME_MENU_CANCEL",
+  };
+  static uint32_t hashes[sizeof(kActions) / sizeof(kActions[0])] = {};
+  static bool made = false, logged = false;
+  if (!made) {
+    for (size_t i = 0; i < sizeof(kActions) / sizeof(kActions[0]); ++i) hashes[i] = joaat(kActions[i]);
+    made = true;
+  }
+  for (uint32_t h : hashes)
+    for (int type : {0, 2}) vh::invoke<void>(0xF863094301664992ull, type, int(h), 1); // PAD::DISABLE_CONTROL_ACTION
+  if (!logged) {
+    logged = true;
+    game::log("menu: keeping %d D-pad / arrow / A / B actions from the game while open (DISABLE_CONTROL_ACTION, types 0+2)",
+              int(sizeof(hashes) / sizeof(hashes[0])));
+  }
 }
 
 // ---- phone camera --------------------------------------------------------------
@@ -1093,7 +1154,7 @@ void PageVehicles(Page &p) {
   p.banner = kSeqBanner;
   p.title = "Vehicle Clip";
   if (p.action("Record Vehicle",
-               "Drive the car you're in; its path replays on the timeline. The menu key (or pad LB+RB) stops. Earlier "
+               "Drive the car you're in; its path replays on the timeline. The menu key (or the pad menu combo) stops. Earlier "
                "clips replay around you while you drive.",
                "REC")) {
     if (VehicleClip_StartRecording()) g_open = false;
@@ -1285,19 +1346,16 @@ void setStatus(const char *fmt, ...) {
 }
 
 void tick() {
-  // Toggle: F5, or pad LB+RB pressed together.
-  bool padCombo = input::padDown(0x0100) && input::padDown(0x0200) &&
-                  (input::padPressed(0x0100) || input::padPressed(0x0200));
-  if ((input::keyPressed(g_MenuKey) || padCombo) && game::now() >= g_IgnoreKeysUntil) {
+  // Toggle: the menu key, or the pad combo (Misc → Controller).
+  if ((input::keyPressed(g_MenuKey) || padComboPressed()) && game::now() >= g_IgnoreKeysUntil) {
     g_open = !g_open;
     if (!g_open) Sequence_SetEditingPose(-1);
   }
-  // Pad LB+B leaves the camera straight away (menu closed).
-  if (!g_open && g_FreeCamActive && input::padDown(0x0100) && input::padPressed(0x2000)) ExitCameras();
   g_MenuOpen = g_open;
   if (!g_open) return;
   blockGameInput(VH_BLOCK_KEYBOARD | VH_BLOCK_PAD_NAV);
   input::blockGame(input::kBlockKeys);
+  blockMenuNavInGame();
   if (g_stack.empty()) init();
 
   PageState &st = g_stack.back();

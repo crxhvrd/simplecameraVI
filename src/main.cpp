@@ -50,12 +50,10 @@ static void ScriptMain() {
 
     if (VehicleClip_IsRecording()) {
       // Driving a take: the player has the car and the gameplay camera; the
-      // menu key (or pad LB+RB) stops it and brings the camera back.
+      // menu key (or the pad menu combo) stops it and brings the camera back.
       VehicleClip_RecordTick();
       VehicleClip_DrawRecordingBanner();
-      bool padCombo = input::padDown(0x0100) && input::padDown(0x0200) &&
-                      (input::padPressed(0x0100) || input::padPressed(0x0200));
-      if (input::keyPressed(menu::g_MenuKey) || padCombo) VehicleClip_StopRecording();
+      if (input::keyPressed(menu::g_MenuKey) || menu::padComboPressed()) VehicleClip_StopRecording();
     } else {
       menu::tick();
       // Freeze key: toggles Freeze World while a camera is up (menu closed).

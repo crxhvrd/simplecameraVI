@@ -348,8 +348,8 @@ void VehicleClip_RecordTick() {
 void VehicleClip_DrawRecordingBanner() {
   if (!g_recording) return;
   char buf[160];
-  snprintf(buf, sizeof(buf), "REC  vehicle %d   %.1f s   drive; %s (or pad LB+RB) stops", (int)g_clips.size() + 1,
-           g_recTime, menu::g_MenuKey == VK_F1 ? "F1" : "the menu key");
+  snprintf(buf, sizeof(buf), "REC  vehicle %d   %.1f s   drive; %s (or pad %s) stops", (int)g_clips.size() + 1,
+           g_recTime, menu::g_MenuKey == VK_F1 ? "F1" : "the menu key", menu::padComboName());
   float size = 0.022f, w = draw::textWidth(buf, size) + draw::px(32);
   draw::rect(0.5f - w * 0.5f, 0.06f - size, w, size * 2.0f, 0x200008C0);
   draw::rect(0.5f - w * 0.5f, 0.06f - size, draw::px(4), size * 2.0f, 0xFF3040FF);

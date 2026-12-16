@@ -633,13 +633,14 @@ void UpdateFreeCamera() {
       }
       if (!g_RotationEngine) s_Pitch = std::max(-89.0f, std::min(89.0f, s_Pitch));
 
-      // Roll: Q/E, pad LB/RB (both together = menu combo, so they cancel)
+      // Roll: Q/E, pad LB/RB
       float rollDelta = 0.0f;
       if (input::keyDown('Q')) rollDelta -= 45.0f * dt;
       if (input::keyDown('E')) rollDelta += 45.0f * dt;
       if (!g_MenuOpen) {
         if (input::padDown(0x0100)) rollDelta -= 45.0f * dt; // LB
-        if (input::padDown(0x0200)) rollDelta += 45.0f * dt; // RB
+        // RB rolls, except while D-pad Right is down: RB + D-pad Right is the menu combo
+        if (input::padDown(0x0200) && !input::padDown(0x0008)) rollDelta += 45.0f * dt; // RB
       }
       rollDelta *= g_RollSpeed;
       if (g_DroneMode && !g_RotationEngine) {

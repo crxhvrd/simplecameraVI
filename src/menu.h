@@ -10,6 +10,10 @@ bool isOpen();
 void setStatus(const char *fmt, ...); // short message under the menu / HUD
 void close();
 extern int g_MenuKey;                  // default F1
+extern int g_PadCombo;                 // unused (old ini files)
+bool padComboPressed();                // RB held + D-pad Right pressed: opens / closes the menu
+const char *padComboName(int i = -1);  // "RB + D-pad Right"
+int padComboCount();
 
 // Appearance (ini [UI]): the GTA V Simple Camera's Spotlight theme by default.
 extern float g_MenuPosX, g_MenuPosY, g_MenuScale;
